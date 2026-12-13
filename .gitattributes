@@ -1,0 +1,3 @@
+# Keep line endings byte-exact so a verified build can be reproduced as-is.
+# 改行コードの自動変換を無効化する。検証済みの版をそのまま保全するため。
+* -text
