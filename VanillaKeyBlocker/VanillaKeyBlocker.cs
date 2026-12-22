@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -40,13 +41,19 @@ namespace HS2_VanillaKeyBlocker
         // ここ1箇所のみ。ログ文字列等にハードコードしないこと。
         // Properties/AssemblyInfo.cs の AssemblyVersion / AssemblyFileVersion とは
         // 手動で同期させる必要がある。
-        // 注意: BepInEx の設定ファイル名は GUID から決まる（BepInEx\config\<GUID>.cfg）。
+        // 注意: 設定ファイルは <GameRoot>\UserData\setting_VanillaKeyBlocker\<GUID>.cfg（v0.3.0.0〜）。
         public const string PLUGIN_GUID    = "com.isimodaman.hs2.vanillakeyblocker";
         public const string PLUGIN_NAME    = "HS2-Vanilla Key Blocker";
-        public const string PLUGIN_VERSION = "0.2.0.0";
+        public const string PLUGIN_VERSION = "0.3.0.0";
 
         // 差し替え対象とするゲーム本体のアセンブリ
         private static readonly string[] TargetAssemblies = { "Assembly-CSharp", "Assembly-CSharp-firstpass", "IL" };
+
+        /// <summary>
+        /// 設定フォルダ。&lt;GameRoot&gt;\UserData\ の下に置く（HS2ツール開発規則 §7、名前は 2026-12-14 作者指定）。
+        /// 配布後は変えない（変えると利用者の設定が読まれなくなる）。
+        /// </summary>
+        internal const string SettingFolderName = "setting_VanillaKeyBlocker";
 
         // === Config項目 ===
         // 注意: セクション名・項目名は配布後に変えないこと（cfg が読まれなくなる）。
@@ -54,7 +61,11 @@ namespace HS2_VanillaKeyBlocker
         // 既定値に 9 と - を入れてあるので、v0.1 で両方オンにしていた環境は挙動が変わらない。
         // 全キーを塞ぐ Strict Mode（Block All Keys / Keep Keys）も試作したが、ConfigurationManager で
         // プラグイン自体のオンオフと見誤って全ショートカットが死ぬ事故が起きたので、配布前に外した（2026-12-11）。
+        internal static ConfigEntry<bool> EnablePlugin;
         internal static ConfigEntry<string> BlockKeys;
+
+        // EnablePlugin.Value の写し。判定は毎フレーム数百回呼ばれるので ConfigEntry を毎回引かない
+        private static bool pluginEnabled = true;
 
         internal static ManualLogSource Log;
 
@@ -67,6 +78,12 @@ namespace HS2_VanillaKeyBlocker
         private void Awake()
         {
             Log = Logger;
+
+            // Bind より前に設定ファイルを UserData\setting_VanillaKeyBlocker\ へ差し替える
+            UseSettingFolderConfig();
+
+            EnablePlugin = Config.Bind("General", "Enable Plugin", true,
+                "Turn the plugin on or off. Off = every key reaches the vanilla game again (the Keys list is kept).");
 
             BlockKeys = Config.Bind("Block Keys", "Keys", "9, -", new ConfigDescription(
                 "Keys to ignore in the vanilla game. Plugins can still use them. Add or remove keys freely; empty = block nothing." +
@@ -110,7 +127,64 @@ namespace HS2_VanillaKeyBlocker
 
         private static void RebuildRules()
         {
+            pluginEnabled = EnablePlugin.Value;
             blockRules = ParseRules(BlockKeys.Value).Rules;
+        }
+
+        // ------------------------------------------------------------------
+        // 設定ファイルの置き場所
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// プラグインの Config を &lt;GameRoot&gt;\UserData\setting_VanillaKeyBlocker\&lt;GUID&gt;.cfg に差し替える。
+        ///
+        /// BaseUnityPlugin.Config は getter だけの自動プロパティで、コンストラクタで
+        /// BepInEx\config\&lt;GUID&gt;.cfg に固定される（BepInEx 5.4.23 を逆コンパイルして確認、2026-12-14）。
+        /// ConfigurationManager はこのプロパティを読んで設定画面を作るので、別の ConfigFile を
+        /// 自前で持つだけでは画面に出ない。そこでバッキングフィールドを書き換える。
+        /// 元の ConfigFile は saveOnInit: false なので、差し替え後に旧パスへ書き出されることはない。
+        ///
+        /// 旧パス（v0.2.0.0 まで）に cfg があり新パスに無ければ、移して値を引き継ぐ。
+        /// どこかで失敗したら差し替えず、従来の BepInEx\config のまま動く。
+        /// </summary>
+        private void UseSettingFolderConfig()
+        {
+            try
+            {
+                string folder = Path.Combine(Path.Combine(Paths.GameRootPath, "UserData"), SettingFolderName);
+                string newPath = Path.Combine(folder, PLUGIN_GUID + ".cfg");
+                string oldPath = Path.Combine(Paths.ConfigPath, PLUGIN_GUID + ".cfg");
+
+                Directory.CreateDirectory(folder);
+                if (!File.Exists(newPath) && File.Exists(oldPath))
+                {
+                    File.Move(oldPath, newPath);
+                    Log.LogInfo("[VanillaKeyBlocker] Moved settings from BepInEx\\config to UserData\\" + SettingFolderName);
+                }
+                else if (File.Exists(oldPath))
+                {
+                    Log.LogWarning("[VanillaKeyBlocker] Old settings file " + oldPath + " is no longer used (settings are in UserData\\" + SettingFolderName + ")");
+                }
+
+                FieldInfo field = AccessTools.Field(typeof(BaseUnityPlugin), "<Config>k__BackingField");
+                if (field == null)
+                {
+                    foreach (FieldInfo f in typeof(BaseUnityPlugin).GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
+                    {
+                        if (f.FieldType == typeof(ConfigFile)) { field = f; break; }
+                    }
+                }
+                if (field == null)
+                {
+                    Log.LogWarning("[VanillaKeyBlocker] Could not redirect settings; using BepInEx\\config");
+                    return;
+                }
+                field.SetValue(this, new ConfigFile(newPath, true, MetadataHelper.GetMetadata(this)));
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning("[VanillaKeyBlocker] Could not use UserData\\" + SettingFolderName + " for settings (" + ex.Message + "); using BepInEx\\config");
+            }
         }
 
         private sealed class ParseResult
@@ -302,6 +376,7 @@ namespace HS2_VanillaKeyBlocker
             // キー登録の待ち受け中は、押したキーがバニラに届かないようにする（F1 でオプションが開く等を防ぐ）。
             // マウスの左右中ボタンは設定画面の操作に使うので通す。
             if (captureState != CaptureState.Idle && (key < KeyCode.Mouse0 || key > KeyCode.Mouse2)) return true;
+            if (!pluginEnabled) return false;
             for (int i = 0; i < blockRules.Count; i++)
             {
                 if (blockRules[i].Matches(key)) return true;
@@ -312,7 +387,7 @@ namespace HS2_VanillaKeyBlocker
         private static bool IsBlocked(string name)
         {
             KeyCode key;
-            return (blockRules.Count > 0 || captureState != CaptureState.Idle) && TryParseUnityKeyName(name, out key) && IsBlocked(key);
+            return ((pluginEnabled && blockRules.Count > 0) || captureState != CaptureState.Idle) && TryParseUnityKeyName(name, out key) && IsBlocked(key);
         }
 
         // ------------------------------------------------------------------

@@ -16,5 +16,5 @@ using System.Runtime.InteropServices;
 // NOTE: VanillaKeyBlocker.cs の PLUGIN_VERSION と揃えること。
 // BepInEx が表示する版は PLUGIN_VERSION 側が正で、この属性は DLL の
 // ファイルプロパティにのみ影響する。
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]

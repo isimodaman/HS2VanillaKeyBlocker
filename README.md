@@ -8,8 +8,8 @@ Honey Select 2 / Honey Select 2 Libido DX 向けの BepInEx プラグイン。
 **指定したキーをゲーム本体（バニラ）にだけ無視させ、プラグインには素通し**します。
 使わないショートカットを殺し、空いたキーをプラグインのホットキーに転用できます。
 
-> **Version 0.2.0.0 (beta)** — see [Known limitations](#known-limitations--既知の制限).
-> **v0.2.0.0（β版）** — [既知の制限](#known-limitations--既知の制限) を確認してください。
+> **Version 0.3.0.0 (beta)** — see [Known limitations](#known-limitations--既知の制限).
+> **v0.3.0.0（β版）** — [既知の制限](#known-limitations--既知の制限) を確認してください。
 
 **Author / 作者**: isimodaman（いしもだマン）
 
@@ -42,7 +42,9 @@ keep working, so the key becomes yours to reassign.
 | **Add by pressing a key** / キーを押して登録 | Press the button in ConfigurationManager, then the key. No need to know its name / ConfigurationManager のボタンを押してからキーを押すだけ。名前を調べる必要はない |
 | **Modifier-aware entries** / 修飾キー付きの指定 | `Ctrl+0` blocks `0` only while Ctrl is held / `Ctrl+0` なら Ctrl を押している間の `0` だけを無効化 |
 | **Plugins unaffected** / プラグインは影響なし | Only the game's own code is redirected / ゲーム本体のコードだけを差し替える |
+| **On/off switch** / オンオフ | `Enable Plugin` turns blocking off without emptying the list / `Enable Plugin` で、一覧を消さずに無効化だけを止められる |
 | **Live changes** / 即時反映 | Edits apply immediately, no restart / 設定の変更は再起動なしで反映 |
+| **One settings folder** / 設定は1か所 | The settings file lives in `UserData\setting_VanillaKeyBlocker\`. Back up that folder and you are done / 設定ファイルは `UserData\setting_VanillaKeyBlocker\` に置く。バックアップはこのフォルダを写すだけ |
 
 It covers every place the vanilla game reads a key, in every scene — not only H scenes.
 
@@ -69,8 +71,16 @@ ConfigurationManager があればキーの一覧を簡単に編集できます�
 
 1. Place `HS2_VanillaKeyBlocker.dll` in `BepInEx\plugins\VanillaKeyBlocker\`.
    `HS2_VanillaKeyBlocker.dll` を `BepInEx\plugins\VanillaKeyBlocker\` に置きます。
-2. Launch the game. The config file `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` is generated.
-   ゲームを起動すると、設定ファイル `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` が作られます。
+2. Launch the game. The settings file `UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg`
+   is created in the game folder (not in `BepInEx\config`).
+   ゲームを起動すると、ゲームフォルダに設定ファイル `UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg`
+   が作られます（`BepInEx\config` ではありません）。
+
+> **Updating from v0.2.0.0 or earlier:** the old `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg`
+> is moved to the new folder on the first launch, so your key list is kept.
+>
+> **v0.2.0.0 以前からの更新：** 初回起動時に旧 `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg`
+> を新しいフォルダへ移すので、キーの一覧はそのまま引き継がれます。
 
 > ⚠ **`9` and `-` are blocked as soon as you install it.** Remove them from `Keys` if you
 > want those vanilla shortcuts back.
@@ -160,7 +170,12 @@ The full list of names is Unity's
 
 | Section | Key | Default | Notes / 備考 |
 |---|---|---|---|
+| General | Enable Plugin | `true` | Off = every key reaches the vanilla game again. The `Keys` list is kept / オフにするとすべてのキーがバニラに届く。`Keys` の一覧は残る |
 | Block Keys | Keys | `9, -` | Keys the vanilla game ignores. Empty = block nothing / バニラに無視させるキー。空なら何も無効化しない |
+
+ConfigurationManager lists sections alphabetically, so `Block Keys` appears above `General`.
+
+ConfigurationManager はセクションを名前順に並べるので、`Block Keys` が `General` より上に出ます。
 
 ---
 
@@ -220,10 +235,16 @@ and the reasons for it. History is in [CHANGELOG.md](CHANGELOG.md).
 3. **Filter at runtime.** `FilteredGetKey*` returns `false` when `IsBlocked()` says so, and
    otherwise calls the real `Input` method.
    **実行時の判定。** `FilteredGetKey*` は `IsBlocked()` が真なら `false` を返し、それ以外は本物の `Input` を呼びます。
-4. **Rules.** `RebuildRules()` parses the config into `KeyRule` lists. It runs at startup and on
-   every `Config.SettingChanged`, which is why changes apply live.
-   **ルール。** `RebuildRules()` が設定を `KeyRule` の一覧に変換します。起動時と
+4. **Rules.** `RebuildRules()` parses the config into `KeyRule` lists and copies `Enable Plugin`.
+   It runs at startup and on every `Config.SettingChanged`, which is why changes apply live.
+   **ルール。** `RebuildRules()` が設定を `KeyRule` の一覧に変換し、`Enable Plugin` を写します。起動時と
    `Config.SettingChanged` のたびに走るので、変更が即時に反映されます。
+5. **Settings folder.** Before any `Config.Bind`, `UseSettingFolderConfig()` points the plugin's
+   `Config` at `UserData\setting_VanillaKeyBlocker\<GUID>.cfg`, moving the old file from
+   `BepInEx\config` if needed. If that fails, it stays on `BepInEx\config`.
+   **設定フォルダ。** `Config.Bind` より前に、`UseSettingFolderConfig()` がプラグインの `Config` を
+   `UserData\setting_VanillaKeyBlocker\<GUID>.cfg` に向け直します。必要なら旧ファイルを `BepInEx\config` から移します。
+   失敗したときは `BepInEx\config` のまま動きます。
 
 ### Source map / ソースの地図
 
@@ -243,18 +264,24 @@ conversion so the published files stay byte-identical.
 
 ### Data formats / 保存形式
 
-The only stored data is the BepInEx config file `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg`
+The only stored data is the BepInEx-format config file
+`<GameRoot>\UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg`
 (see [Configuration](#configuration--設定項目)). Key lists are plain comma-separated strings.
+Up to v0.2.0.0 the file was `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg`; it is moved
+on the first launch only when the new file does not exist yet.
 
-保存するのは BepInEx の設定ファイル `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` だけです
+保存するのは BepInEx 形式の設定ファイル
+`<GameRoot>\UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg` だけです
 （[設定項目](#configuration--設定項目) を参照）。キーの一覧はカンマ区切りの文字列です。
+v0.2.0.0 までは `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` でした。新しい側にまだファイルが無いときだけ、初回起動時に移します。
 
 ### Interfaces / 外部との接点
 
 | Item | Value | Note / 備考 |
 |---|---|---|
 | Plugin GUID | `com.isimodaman.hs2.vanillakeyblocker` | **Do not change** — it names the config file / **変更禁止**。設定ファイル名になる |
-| Config sections / keys | `Block Keys` > `Keys` | **Do not rename** — users' settings would be lost / **改名禁止**。ユーザーの設定が読まれなくなる |
+| Settings folder | `UserData\setting_VanillaKeyBlocker` | **Do not rename** — users' settings would be lost / **改名禁止**。ユーザーの設定が読まれなくなる |
+| Config sections / keys | `General` > `Enable Plugin`, `Block Keys` > `Keys` | **Do not rename** — users' settings would be lost / **改名禁止**。ユーザーの設定が読まれなくなる |
 | DLL name | `HS2_VanillaKeyBlocker.dll` | |
 
 There is no public API. `FilteredGetKey*` are `public` only because patched game code has to
@@ -292,6 +319,22 @@ call them.
 - **Unknown names are logged only at startup.** `Keys` changes on every keystroke while typing,
   so the warning is shown in red under the field instead.
   **読めない名前のログは起動時だけ。** 入力中は1文字ごとに `Keys` が変わるので、警告は入力欄の下に赤字で出します。
+- **The settings file is redirected by replacing `Config` itself.** `BaseUnityPlugin.Config` is a
+  getter-only property fixed to `BepInEx\config\<GUID>.cfg` in the constructor, and
+  ConfigurationManager builds its window from that property. A separate `ConfigFile` would not show
+  up there, so `UseSettingFolderConfig()` writes the new `ConfigFile` into the backing field
+  `<Config>k__BackingField`. The original one was created with `saveOnInit: false`, so nothing is
+  written to the old path afterwards.
+  **設定ファイルの差し替えは `Config` そのものを入れ替える。** `BaseUnityPlugin.Config` は getter だけの
+  プロパティで、コンストラクタで `BepInEx\config\<GUID>.cfg` に固定されます。ConfigurationManager は
+  このプロパティから設定画面を作るので、別の `ConfigFile` を持つだけでは画面に出ません。そこで
+  `UseSettingFolderConfig()` がバッキングフィールド `<Config>k__BackingField` に新しい `ConfigFile` を入れます。
+  元のものは `saveOnInit: false` で作られているので、その後に旧パスへ書き出されることはありません。
+- **`Enable Plugin` does not affect key capture.** Even when the plugin is off, "Add by pressing a
+  key" still keeps the pressed key from reaching the game, so registering a key never fires a
+  vanilla shortcut.
+  **`Enable Plugin` はキー登録の待ち受けには効かない。** オフのときでも「Add by pressing a key」の
+  待ち受け中は押したキーをゲームに渡さないので、登録の操作でバニラのショートカットが動くことはありません。
 
 ### Pitfalls / 落とし穴
 

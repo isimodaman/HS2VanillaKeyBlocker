@@ -1,5 +1,17 @@
 # Changelog / 変更履歴
 
+## v0.3.0.0 — 2026-12-22
+
+### Added / 追加
+
+- `General` > `Enable Plugin` turns the plugin on or off. Off = every key reaches the vanilla game again; the `Keys` list is kept.
+  `General` > `Enable Plugin` でプラグインのオンオフを切り替える。オフにするとすべてのキーがバニラに届く。`Keys` の一覧は残る。
+
+### Changed / 変更
+
+- The settings file moved to `<GameRoot>\UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg`. An existing `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` is moved there on the first launch, so settings are kept.
+  設定ファイルを `<GameRoot>\UserData\setting_VanillaKeyBlocker\com.isimodaman.hs2.vanillakeyblocker.cfg` に移した。既存の `BepInEx\config\com.isimodaman.hs2.vanillakeyblocker.cfg` は初回起動時にそちらへ移すので、設定は引き継がれる。
+
 ## v0.2.0.0 — 2026-12-13
 
 ### Added / 追加
